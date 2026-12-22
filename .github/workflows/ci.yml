@@ -10,5 +10,7 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - name: build + test (surefire runs BreachLogicTest)
+      - name: test (surefire runs BreachLogicTest)
+        run: mvn -B -f job/pom.xml test
+      - name: package fat jar (shade plugin)
         run: mvn -B -q -f job/pom.xml package
