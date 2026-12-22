@@ -1,5 +1,7 @@
 # flink-coldchain-alerts
 
+[![CI](https://github.com/iam-kira/flink-coldchain-alerts/actions/workflows/ci.yml/badge.svg)](https://github.com/iam-kira/flink-coldchain-alerts/actions/workflows/ci.yml)
+
 A **stateful Apache Flink streaming job** that raises alerts on cold-chain freezer
 telemetry: it flags a device that **trends warm** (N consecutive readings over a
 threshold) and a device that **goes silent** (no reading for a gap), reading from
@@ -8,13 +10,22 @@ Kafka and writing JSON alerts back to Kafka.
 Self-contained: `docker compose up` brings a single-broker Kafka, a Flink cluster, and
 a synthetic sensor producer. No external services.
 
+> **Verified:** `BreachLogicTest` — **3 tests, 0 failures** — runs via Surefire in CI on
+> JDK 17, and the shaded fat jar builds, on every push.
+
 ## Architecture
 
-```
-producer ──JSON──▶ Kafka `telemetry` ──▶ Flink (event-time)
-                                           ├─ BreachDetector  (keyed state)   ─┐
-                                           └─ SilenceDetector (event-time timers)─┴─▶ Kafka `alerts`
-                                              late events ─▶ side output ─▶ logs
+```mermaid
+flowchart LR
+    P["sensor producer"] -->|JSON| K1[("Kafka<br/>telemetry")]
+    K1 --> F
+    subgraph F["Flink job · event-time + watermarks"]
+      BD["BreachDetector<br/>keyed ValueState"]
+      SD["SilenceDetector<br/>event-time timers"]
+    end
+    BD --> K2[("Kafka<br/>alerts")]
+    SD --> K2
+    F -. late events .-> L["side output → logs"]
 ```
 
 ## The Flink concepts it demonstrates
@@ -66,5 +77,12 @@ default vs a broker default) is the classic exactly-once-to-Kafka interview ques
 - Produce a reading with an old `ts`; confirm it lands in the late side output.
 
 ## CI
-`.github/workflows/ci.yml` runs `mvn package`, which compiles everything and runs
-`BreachLogicTest` via Surefire on every push.
+`.github/workflows/ci.yml` (JDK 17) runs `mvn test` — Surefire executes `BreachLogicTest`
+and prints the results — then `mvn package` builds the shaded fat jar, on every push.
+
+## Related projects
+Part of a small cold-chain data platform — each repo is self-contained:
+- **flink-coldchain-alerts** — real-time breach & silence alerts (Flink streaming) *(this repo)*
+- **[coldchain-warehouse](https://github.com/iam-kira/coldchain-warehouse)** — batch models & tests (Airflow + dbt, Snowflake-ready)
+- **[coldchain-assistant](https://github.com/iam-kira/coldchain-assistant)** — natural-language interface over the data (DuckDB + optional LLM)
+- **[dag-doctor](https://github.com/iam-kira/dag-doctor)** — MCP server that triages pipeline failures (agentic tooling)
